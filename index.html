@@ -63,6 +63,8 @@ nav button{font-size:12px}
 nav{overflow-x:auto}nav button{flex:1 0 auto;padding:0 12px}
 body.vend [data-del],body.vend [data-recv],body.vend [data-in],body.vend #seed,body.vend #newProd{display:none!important}
 #mAdmin{display:none}body.adm #mAdmin{display:block}
+body.part #t-lots>h2:nth-of-type(2),body.part #t-lots>.card{display:none}
+body.part .two:has(>[data-lot]),body.part .two:has(>[data-dup]){display:none}
 </style>
 </head>
 <body>
@@ -129,7 +131,7 @@ body.vend [data-del],body.vend [data-recv],body.vend [data-in],body.vend #seed,b
   <h2>Nouveau lot</h2>
   <div class="card">
     <label>Nom du lot</label><input id="lName" placeholder="Ex. Commande Cambodgiennes janvier">
-    <label>Partenaires : nom · apport (FCFA) · % du bénéfice</label>
+    <label>Partenaires : nom · apport (FCFA) · % du bénéfice · e-mail de connexion</label>
     <div id="lRows"></div>
     <button class="ghost sm" id="lAdd" style="margin-top:10px">+ Partenaire</button>
     <label>Frais du lot (transport, douane…)</label><input id="lFrais" type="number" inputmode="numeric" min="0" value="0">
@@ -146,7 +148,7 @@ body.vend [data-del],body.vend [data-recv],body.vend [data-in],body.vend #seed,b
   <div id="mAdmin">
     <h2>Journal d’activité</h2><div id="mLog"></div>
     <h2>Équipe</h2><div id="mTeam"></div>
-    <div class="card"><label>E-mail du compte</label><input id="tmMail" type="email" inputmode="email"><label>Rôle</label><select id="tmRole"><option value="vendeuse">Vendeuse</option><option value="gerante">Gérante</option><option value="admin">Admin</option></select><button class="full" id="tmAdd">Ajouter ou modifier</button><div class="mu" style="margin-top:6px">Crée d’abord le compte dans Firebase, Authentication, Utilisateurs.</div></div>
+    <div class="card"><label>E-mail du compte</label><input id="tmMail" type="email" inputmode="email"><label>Rôle</label><select id="tmRole"><option value="vendeuse">Vendeuse</option><option value="gerante">Gérante</option><option value="admin">Admin</option><option value="partenaire">Partenaire</option></select><button class="full" id="tmAdd">Ajouter ou modifier</button><div class="mu" style="margin-top:6px">Crée d’abord le compte dans Firebase, Authentication, Utilisateurs.</div></div>
   </div>
 </section>
 </main>
@@ -159,7 +161,7 @@ body.vend [data-del],body.vend [data-recv],body.vend [data-in],body.vend #seed,b
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,query,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,query,orderBy,limit,where} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -274,7 +276,7 @@ $('#sSave').onclick=async()=>{
   const label=p?p.name:$('#sLab').value.trim(), price=+$('#sPrice').value, qty=+$('#sQty').value||1;
   if(!label)return toast('Indique l’article.'); if(!(price>0))return toast('Indique le prix.');
   if(p&&p.stocked&&qty>stockOf(p))toast('Attention : stock insuffisant ('+stockOf(p)+' restant). Vente enregistrée.');
-  const ok=await put('sales',{ts:Date.now(),type:$('#sType').value,productId:p?p.id:null,label,price,qty,total:price*qty,pay:$('#sPay').value,by:$('#sBy').value.trim(),client:$('#sCli').value.trim()});
+  const ok=await put('sales',{ts:Date.now(),type:$('#sType').value,productId:p?p.id:null,lotId:(p&&p.lotId)||null,partnerEmails:(p&&p.partnerEmails)||[],label,price,qty,total:price*qty,pay:$('#sPay').value,by:$('#sBy').value.trim(),client:$('#sCli').value.trim()});
   if(ok){$('#sQty').value=1;$('#sCli').value='';$('#sLab').value='';toast('Vente enregistrée')}
 };
 function renderSales(){fillArt();$('#sList').innerHTML=saleRows(S.sales.slice().sort(byTs).slice(0,30),true)||'<div class="mu">Aucune vente enregistrée.</div>'}
@@ -299,8 +301,8 @@ $('#pSave').onclick=async()=>{
 };
 function renderStock(){
   $('#seed').style.display=ready&&!S.products.length?'block':'none';
-  const row=p=>`<div class="item"><div><b>${esc(p.name)}</b><div class="mu">${esc(p.type)} · ${p.price?fmt(p.price):'<span class="low">prix à définir</span>'}</div></div><div class="r">${p.stocked?`<b class="${stockOf(p)<=(+p.low||0)?'low':''}">${stockOf(p)} en stock</b><div style="display:flex;gap:6px;margin-top:6px"><input type="number" inputmode="numeric" min="1" placeholder="+ reçu" data-in="${esc(p.id)}" style="width:84px;min-height:36px;padding:4px 8px"><button class="sm" data-recv="${esc(p.id)}">Ajouter</button></div>`:'<span class="mu">Prestation</span>'}</div></div>`;
-  const keep=document.activeElement&&document.activeElement.dataset.in;
+  const row=p=>`<div class="item"><div><b>${esc(p.name)}</b><div class="mu">${esc(p.type)} · ${p.price?fmt(p.price):'<span class="low">prix à définir</span>'}</div></div><div class="r">${p.stocked?`<b class="${stockOf(p)<=(+p.low||0)?'low':''}">${stockOf(p)} en stock</b><div style="display:flex;gap:6px;margin-top:6px"><input type="number" inputmode="numeric" min="1" placeholder="+ reçu" data-in="${esc(p.id)}" style="width:84px;min-height:36px;padding:4px 8px"><button class="sm" data-recv="${esc(p.id)}">Ajouter</button></div>${USER&&USER.role==='admin'?`<select data-plot="${esc(p.id)}" style="margin-top:6px;min-height:36px;padding:4px 8px"><option value="">Aucun lot</option>${S.lots.map(l=>`<option value="${esc(l.id)}"${p.lotId===l.id?' selected':''}>${esc(l.name)}</option>`).join('')}</select>`:''}`:'<span class="mu">Prestation</span>'}</div></div>`;
+  const keep=document.activeElement&&(document.activeElement.dataset.in||document.activeElement.dataset.plot);
   if(keep)return; // ne pas reconstruire pendant une saisie
   $('#stList').innerHTML=['Perruque','Produit','Service'].map(t=>{const a=S.products.filter(p=>p.type===t).sort((x,y)=>x.name.localeCompare(y.name));return a.length?`<div class="mu" style="margin-top:12px">${t}s</div>`+a.map(row).join(''):''}).join('')||'';
 }
@@ -314,27 +316,34 @@ $('#eSave').onclick=async()=>{
 function renderExp(){$('#eList').innerHTML=S.expenses.slice().sort(byTs).slice(0,30).map(e=>`<div class="item"><div><b>${esc(e.label)}</b> <span class="tag">${esc(e.cat)}</span><div class="mu">${hh(e.ts)}</div></div><div class="r"><b>${fmt(e.amount)}</b><br><button class="danger sm" data-del="expenses/${esc(e.id)}">Supprimer</button></div></div>`).join('')||'<div class="mu">Aucune dépense enregistrée.</div>'}
 
 /* Lots en collaboration */
-function addRow(n='',a='',p=''){const d=document.createElement('div');d.className='prow';d.innerHTML=`<input placeholder="Nom" value="${esc(n)}"><input type="number" inputmode="numeric" placeholder="Apport" value="${esc(a)}"><input type="number" inputmode="numeric" placeholder="%" value="${esc(p)}">`;$('#lRows').appendChild(d)}
+function addRow(n='',a='',p='',e=''){const d=document.createElement('div');d.className='prow';d.innerHTML=`<input placeholder="Nom" value="${esc(n)}"><input type="number" inputmode="numeric" placeholder="Apport" value="${esc(a)}"><input type="number" inputmode="numeric" placeholder="%" value="${esc(p)}"><input type="email" inputmode="email" placeholder="E-mail du partenaire (pour son accès)" value="${esc(e)}" style="grid-column:1/-1">`;$('#lRows').appendChild(d)}
 addRow('Madame Kenath','','50');addRow('','','50');
 $('#lAdd').onclick=()=>addRow();
 $('#lSave').onclick=async()=>{
   const name=$('#lName').value.trim();
-  const partners=$$('#lRows .prow').map(r=>{const i=r.querySelectorAll('input');return{n:i[0].value.trim(),a:+i[1].value||0,p:+i[2].value||0}}).filter(x=>x.n);
+  const partners=$$('#lRows .prow').map(r=>{const i=r.querySelectorAll('input');return{n:i[0].value.trim(),a:+i[1].value||0,p:+i[2].value||0,e:(i[3].value||'').trim().toLowerCase()}}).filter(x=>x.n);
   if(!name||partners.length<2)return toast('Indique le nom du lot et au moins deux partenaires.');
   if(Math.round(partners.reduce((n,x)=>n+x.p,0))!==100)return toast('Les pourcentages doivent faire 100 %.');
-  if(await put('lots',{ts:Date.now(),name,partners,frais:+$('#lFrais').value||0,recettes:0})){$('#lName').value='';$('#lFrais').value=0;toast('Lot créé')}
+  if(await put('lots',{ts:Date.now(),name,partners,emails:partners.map(x=>x.e).filter(Boolean),frais:+$('#lFrais').value||0,recettes:0})){$('#lName').value='';$('#lFrais').value=0;toast('Lot créé')}
 };
 function lotCalc(l){
-  const cap=sum(l.partners,p=>+p.a||0), net=(+l.recettes||0)-(+l.frais||0), prof=net-cap;
-  return{cap,net,prof,rows:l.partners.map(p=>({n:p.n,pct:p.p,back:net>=cap?(+p.a||0):(cap?net*(+p.a||0)/cap:0),share:prof>0?prof*(+p.p||0)/100:0}))};
+  const rec=(+l.recettes||0)+sum(S.sales.filter(s=>s.lotId===l.id),s=>+s.total||0), cap=sum(l.partners,p=>+p.a||0), net=rec-(+l.frais||0), prof=net-cap;
+  return{cap,rec,net,prof,rows:l.partners.map(p=>({n:p.n,pct:p.p,back:net>=cap?(+p.a||0):(cap?net*(+p.a||0)/cap:0),share:prof>0?prof*(+p.p||0)/100:0}))};
+}
+function lotMonths(l){
+  const g={};S.sales.filter(s=>s.lotId===l.id).forEach(s=>{const k=dk(s.ts).slice(0,7);g[k]=(g[k]||0)+(+s.total||0)});
+  const ks=Object.keys(g).sort().reverse();
+  if(!ks.length)return'<div class="mu" style="margin-top:10px">Aucune vente rattachée à ce lot pour l’instant.</div>';
+  return'<div class="mu" style="margin-top:10px">Ventes du lot par mois</div><div class="rows">'+ks.map(k=>{const [y,m]=k.split('-');return`<div><span>${new Date(+y,+m-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</span><b>${fmt(g[k])}</b></div>`}).join('')+'</div>';
 }
 function renderLots(){
   if(document.activeElement&&document.activeElement.dataset.lot)return;
   $('#lList').innerHTML=S.lots.slice().sort(byTs).map(l=>{const c=lotCalc(l);return`<div class="card"><b>${esc(l.name)}</b>
-  <div class="rows"><div><span>Capital engagé</span><b>${fmt(c.cap)}</b></div><div><span>Frais</span><b>${fmt(l.frais)}</b></div><div><span>Recettes encaissées</span><b>${fmt(l.recettes)}</b></div><div><span>Bénéfice net</span><b class="${c.prof<0?'low':'ok'}">${fmt(c.prof)}</b></div></div>
+  <div class="rows"><div><span>Capital engagé</span><b>${fmt(c.cap)}</b></div><div><span>Frais</span><b>${fmt(l.frais)}</b></div><div><span>Recettes encaissées</span><b>${fmt(c.rec)}</b></div><div><span>Bénéfice net</span><b class="${c.prof<0?'low':'ok'}">${fmt(c.prof)}</b></div></div>
   ${c.rows.map(r=>`<div class="item"><span>${esc(r.n)} <span class="tag">${r.pct} %</span></span><div class="r"><b>${fmt(r.back+r.share)}</b><div class="mu">capital ${fmt(r.back)} + part ${fmt(r.share)}</div></div></div>`).join('')}
   ${c.prof<0?'<div class="mu low">Les recettes ne couvrent pas encore le capital et les frais.</div>':''}
-  <div class="two" style="margin-top:10px"><input type="number" inputmode="numeric" placeholder="Recettes totales" value="${+l.recettes||''}" data-lot="${esc(l.id)}"><button class="sm" data-rec="${esc(l.id)}">Mettre à jour</button></div><div class="two" style="margin-top:8px"><button class="ghost sm" data-dup="${esc(l.id)}">Dupliquer</button><button class="danger sm" data-del="lots/${esc(l.id)}">Supprimer</button></div></div>`}).join('')||'<div class="mu">Aucun lot pour l’instant.</div>';
+  ${lotMonths(l)}
+  <div class="two" style="margin-top:10px"><input type="number" inputmode="numeric" placeholder="Autres recettes (hors ventes de l’app)" value="${+l.recettes||''}" data-lot="${esc(l.id)}"><button class="sm" data-rec="${esc(l.id)}">Mettre à jour</button></div><div class="two" style="margin-top:8px"><button class="ghost sm" data-dup="${esc(l.id)}">Dupliquer</button><button class="danger sm" data-del="lots/${esc(l.id)}">Supprimer</button></div></div>`}).join('')||'<div class="mu">Aucun lot pour l’instant.</div>';
 }
 
 /* Actions déléguées */
@@ -412,20 +421,20 @@ const mk=(c,id)=>{const r=doc(fs,c,id);return{
   delete:()=>{deleteDoc(r).catch(e=>toast('Suppression refusée : '+(e.code||e.message)));return Promise.resolve()}}};
 const adapter={
   collection:c=>({doc:id=>mk(c,id||doc(collection(fs,c)).id),onSnapshot:(f,err)=>{
-    const ref=c==='journal'?query(collection(fs,c),orderBy('ts','desc'),limit(120)):collection(fs,c);
+    const ref=c==='journal'?query(collection(fs,c),orderBy('ts','desc'),limit(120)):(USER.role==='partenaire'&&(c==='lots'||c==='sales'))?query(collection(fs,c),where(c==='lots'?'emails':'partnerEmails','array-contains',USER.email)):collection(fs,c);
     return onSnapshot(ref,snap=>f({docs:snap.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:snap.metadata}),err)}}),
   doc:p=>{const [c,id]=p.split('/');return mk(c,id)},
   watchDoc:(p,f,err)=>{const [c,id]=p.split('/');return onSnapshot(doc(fs,c,id),s=>f({exists:s.exists(),data:()=>s.data()}),err)}
 };
 const OWNER='mabomiissrael52@gmail.com',FALLBACK='kenathhouse87@gmail.com';
-const COLLS={admin:['sales','products','expenses','lots','journal','team'],gerante:['sales','products','expenses'],vendeuse:['sales','products']};
-const TABS={admin:['home','sales','stock','exp','lots','fiche','more'],gerante:['home','sales','stock','exp','fiche','more'],vendeuse:['sales','stock']};
-const ROLE_FR={admin:'Admin',gerante:'Gérante',vendeuse:'Vendeuse'};
+const COLLS={admin:['sales','products','expenses','lots','journal','team'],gerante:['sales','products','expenses'],vendeuse:['sales','products'],partenaire:['lots','sales']};
+const TABS={admin:['home','sales','stock','exp','lots','fiche','more'],gerante:['home','sales','stock','exp','fiche','more'],vendeuse:['sales','stock'],partenaire:['lots']};
+const ROLE_FR={admin:'Admin',gerante:'Gérante',vendeuse:'Vendeuse',partenaire:'Partenaire'};
 let USER={email:null,role:null},unsubs=[],dataUnsubs=[];
 function resetData(){for(const c of Object.keys(ALL)){ALL[c]=[];S[c]=[]}}
 function setRole(r){
   USER.role=r;dataUnsubs.forEach(f=>f());dataUnsubs=[];resetData();
-  document.body.classList.toggle('vend',r==='vendeuse');document.body.classList.toggle('adm',r==='admin');
+  document.body.classList.toggle('vend',r==='vendeuse');document.body.classList.toggle('part',r==='partenaire');document.body.classList.toggle('adm',r==='admin');
   $('#who').textContent=USER.email+(r?' · '+ROLE_FR[r]:'');
   if(!r){banner('Ton compte n’a pas de rôle. Demande à l’administrateur de t’ajouter dans « Équipe ».');render();return}
   banner('');
@@ -441,7 +450,7 @@ function setRole(r){
 }
 onAuthStateChanged(auth,u=>{
   unsubs.forEach(f=>f());unsubs=[];dataUnsubs.forEach(f=>f());dataUnsubs=[];
-  if(!u){db=null;ready=false;USER={email:null,role:null};resetData();document.body.classList.remove('vend','adm');render();$('#login').style.display='flex';return}
+  if(!u){db=null;ready=false;USER={email:null,role:null};resetData();document.body.classList.remove('vend','adm','part');render();$('#login').style.display='flex';return}
   USER={email:(u.email||'').toLowerCase(),role:null};db=adapter;$('#login').style.display='none';
   if(USER.email===OWNER){setRole('admin');return}
   const fb=USER.email===FALLBACK?'gerante':null;
@@ -457,10 +466,11 @@ $('#out').onclick=()=>signOut(auth);
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.restore){const [c,id]=b.dataset.restore.split('/');await restore(c,id);toast('Restauré')}
-  if(b.dataset.dup){const l=ALL.lots.find(x=>x.id===b.dataset.dup);if(l&&await put('lots',{ts:Date.now(),name:l.name+' (copie)',partners:l.partners,frais:0,recettes:0}))toast('Lot dupliqué')}
+  if(b.dataset.dup){const l=ALL.lots.find(x=>x.id===b.dataset.dup);if(l&&await put('lots',{ts:Date.now(),name:l.name+' (copie)',partners:l.partners,emails:l.emails||[],frais:0,recettes:0}))toast('Lot dupliqué')}
   if(b.dataset.tdel){try{await db.doc('team/'+b.dataset.tdel).delete();jlog('retiré','équipe',b.dataset.tdel,'')}catch(x){toast('Refusé')}}
   if(b.id==='tmAdd'){const m=$('#tmMail').value.trim().toLowerCase();if(!m.includes('@'))return toast('E-mail invalide.');if(await put('team',{role:$('#tmRole').value,email:m},m)){$('#tmMail').value='';toast('Équipe mise à jour')}}
 });
+document.addEventListener('change',async e=>{const x=e.target.closest('[data-plot]');if(!x)return;const l=S.lots.find(y=>y.id===x.value);if(await upd('products',x.dataset.plot,{lotId:l?l.id:'',lotName:l?l.name:'',partnerEmails:l?(l.emails||[]):[]}))toast(l?'Article rattaché au lot':'Article détaché du lot')});
 render();
 </script>
 </body>
