@@ -60,6 +60,9 @@ nav button{font-size:12px}
 #login img{width:110px;height:110px;border-radius:50%;border:2px solid var(--gd);align-self:center}
 #login h1{text-align:center}
 #lgErr{color:var(--bad);font-size:13px;min-height:18px;text-align:center}
+nav{overflow-x:auto}nav button{flex:1 0 auto;padding:0 12px}
+body.vend [data-del],body.vend [data-recv],body.vend [data-in],body.vend #seed,body.vend #newProd{display:none!important}
+#mAdmin{display:none}body.adm #mAdmin{display:block}
 </style>
 </head>
 <body>
@@ -95,9 +98,9 @@ nav button{font-size:12px}
 </section>
 
 <section id="t-stock">
-  <h2>Stock</h2><div id="stList"></div>
+  <h2>Stock</h2><div id="stList"></div><div id="stMoves"></div>
   <div id="seed" class="card" style="display:none"><b>Catalogue vide.</b><div class="mu">Charge les prestations et produits cités pour démarrer, puis corrige les prix.</div><button class="full" id="seedBtn">Charger le catalogue de départ</button></div>
-  <h2>Nouvel article</h2>
+  <div id="newProd"><h2>Nouvel article</h2>
   <div class="card">
     <label>Nom</label><input id="pName">
     <div class="two"><div><label>Catégorie</label><select id="pType"><option>Perruque</option><option>Produit</option><option>Service</option></select></div>
@@ -105,7 +108,7 @@ nav button{font-size:12px}
     <div class="two"><div><label>Stock de départ</label><input id="pQty" type="number" inputmode="numeric" min="0" value="0"></div>
     <div><label>Alerte si stock ≤</label><input id="pLow" type="number" inputmode="numeric" min="0" value="2"></div></div>
     <button class="full" id="pSave">Ajouter l’article</button>
-  </div>
+  </div></div>
 </section>
 
 <section id="t-exp">
@@ -138,38 +141,90 @@ nav button{font-size:12px}
   <label>Mois</label><input id="fMonth" type="month">
   <div id="fBody"></div>
 </section>
+<section id="t-more">
+  <h2>Corbeille</h2><div class="mu">Les éléments supprimés restent ici, tu peux les restaurer.</div><div id="mTrash"></div>
+  <div id="mAdmin">
+    <h2>Journal d’activité</h2><div id="mLog"></div>
+    <h2>Équipe</h2><div id="mTeam"></div>
+    <div class="card"><label>E-mail du compte</label><input id="tmMail" type="email" inputmode="email"><label>Rôle</label><select id="tmRole"><option value="vendeuse">Vendeuse</option><option value="gerante">Gérante</option><option value="admin">Admin</option></select><button class="full" id="tmAdd">Ajouter ou modifier</button><div class="mu" style="margin-top:6px">Crée d’abord le compte dans Firebase, Authentication, Utilisateurs.</div></div>
+  </div>
+</section>
 </main>
 
 <nav>
-  <button data-t="home" class="on">Accueil</button><button data-t="sales">Ventes</button><button data-t="stock">Stock</button><button data-t="exp">Dépenses</button><button data-t="lots">Lots</button><button data-t="fiche">Fiche</button>
+  <button data-t="home" class="on">Accueil</button><button data-t="sales">Ventes</button><button data-t="stock">Stock</button><button data-t="exp">Dépenses</button><button data-t="lots">Lots</button><button data-t="fiche">Fiche</button><button data-t="more">Plus</button>
 </nav>
 <div id="toast"></div>
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,query,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>new Intl.NumberFormat('fr-FR').format(Math.round(+n||0))+' FCFA';
 const dk=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const hh=t=>new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-const S={sales:[],products:[],expenses:[],lots:[]};
+const S={sales:[],products:[],expenses:[],lots:[],journal:[],team:[]};
+const ALL={sales:[],products:[],expenses:[],lots:[],journal:[],team:[]};
 let db=null, ready=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2800)}
 function banner(m){const b=$('#banner');b.textContent=m;b.style.display=m?'block':'none'}
-async function put(c,data,id){
-  if(!db){toast('Données partagées indisponibles : rien n’a été enregistré.');return false}
-  try{await (id?db.doc(c+'/'+id):db.collection(c).doc()).set(data);return true}
-  catch(e){toast('Enregistrement refusé : '+(e.message||e.code||'droits insuffisants'));return false}
+const NAMES={sales:'vente',products:'article',expenses:'dépense',lots:'lot',team:'équipe'};
+const LBL={received:'reçu cumulé',recettes:'recettes',price:'prix',frais:'frais'};
+function desc(c,d){
+  if(c==='sales')return[d.label,d.qty+' × '+fmt(d.price)+' = '+fmt(d.total)+' · '+d.pay+' · par '+(d.by||'—')];
+  if(c==='products')return[d.name,d.type+' · prix '+fmt(d.price)+' · stock de départ '+(d.received||0)];
+  if(c==='expenses')return[d.label,fmt(d.amount)+' · '+d.cat];
+  if(c==='lots')return[d.name,(d.partners||[]).map(p=>p.n+' '+fmt(p.a)+' ('+p.p+' %)').join(' ; ')];
+  if(c==='team')return[d.email||'','rôle '+d.role];
+  return['',''];
 }
-async function upd(c,id,d){
+function jlog(action,coll,label,detail){
+  if(!db||!USER.email)return;
+  try{db.collection('journal').doc().set({ts:Date.now(),user:USER.email,role:USER.role||'',action,coll,label:label||'',detail:detail||''})}catch(e){}
+}
+async function put(c,data,id,quiet){
+  if(!db){toast('Données indisponibles : rien n’a été enregistré.');return false}
+  try{
+    await (id?db.doc(c+'/'+id):db.collection(c).doc()).set(c==='team'?data:{...data,user:USER.email});
+    if(!quiet){const [l,dt]=desc(c,data);jlog('créé',NAMES[c]||c,l||id,dt)}
+    return true;
+  }catch(e){toast('Enregistrement refusé : '+(e.message||e.code||'droits insuffisants'));return false}
+}
+async function upd(c,id,d,quiet){
   if(!db)return false;
-  try{await db.doc(c+'/'+id).update(d);return true}catch(e){toast('Modification refusée : '+(e.message||e.code||'droits insuffisants'));return false}
+  try{
+    const old=(ALL[c]||[]).find(x=>x.id===id)||{};
+    await db.doc(c+'/'+id).update(d);
+    if(!quiet){const diff=Object.keys(d).map(k=>(LBL[k]||k)+' : '+(old[k]==null?'—':old[k])+' → '+d[k]).join(' ; ');jlog('modifié',NAMES[c]||c,old.name||old.label||id,diff)}
+    return true;
+  }catch(e){toast('Modification refusée : '+(e.message||e.code||'droits insuffisants'));return false}
 }
-async function del(c,id){try{await db.doc(c+'/'+id).delete()}catch(e){toast('Suppression refusée')}}
+async function del(c,id){
+  const old=(ALL[c]||[]).find(x=>x.id===id)||{};
+  try{await db.doc(c+'/'+id).update({deleted:true,deletedBy:USER.email,deletedAt:Date.now()});jlog('supprimé (corbeille)',NAMES[c]||c,old.name||old.label||id,'')}
+  catch(e){toast('Suppression refusée')}
+}
+async function restore(c,id){
+  const old=(ALL[c]||[]).find(x=>x.id===id)||{};
+  try{await db.doc(c+'/'+id).update({deleted:false});jlog('restauré',NAMES[c]||c,old.name||old.label||id,'')}catch(e){toast('Restauration refusée')}
+}
+function renderMore(){
+  if(!$('#mTrash')||!USER)return;
+  const lbl={sales:'Vente',expenses:'Dépense',lots:'Lot'},tr=[];
+  ['sales','expenses','lots'].forEach(c=>ALL[c].filter(x=>x.deleted).forEach(x=>tr.push({c,x})));
+  tr.sort((p,q)=>(q.x.deletedAt||0)-(p.x.deletedAt||0));
+  $('#mTrash').innerHTML=tr.map(({c,x})=>`<div class="item"><div><b>${lbl[c]} · ${esc(x.label||x.name||'')}</b><div class="mu">supprimé par ${esc(x.deletedBy||'—')} · ${x.deletedAt?hh(x.deletedAt):''}</div></div><button class="sm" data-restore="${c}/${esc(x.id)}">Restaurer</button></div>`).join('')||'<div class="mu">La corbeille est vide.</div>';
+  if(USER.role!=='admin'){$('#stMoves').innerHTML='';return}
+  const J=ALL.journal.slice().sort(byTs);
+  $('#mLog').innerHTML=J.slice(0,80).map(j=>`<div class="item"><div><b>${esc(j.action)} · ${esc(j.coll)}</b> ${esc(j.label)}<div class="mu">${hh(j.ts)} · ${esc(j.user)}${j.detail?' · '+esc(j.detail):''}</div></div></div>`).join('')||'<div class="mu">Aucune activité.</div>';
+  $('#mTeam').innerHTML=`<div class="item"><span>${esc(OWNER)} <span class="tag">Admin (propriétaire)</span></span></div>`+ALL.team.map(m=>`<div class="item"><span>${esc(m.id)} <span class="tag">${esc(ROLE_FR[m.role]||m.role)}</span></span><button class="danger sm" data-tdel="${esc(m.id)}">Retirer</button></div>`).join('');
+  const mv=J.filter(j=>j.coll==='article'||j.coll==='catalogue').slice(0,8);
+  $('#stMoves').innerHTML=mv.length?'<h2>Derniers mouvements de stock</h2>'+mv.map(j=>`<div class="item"><div><b>${esc(j.label)}</b><div class="mu">${hh(j.ts)} · ${esc(j.user)} · ${esc(j.action)}${j.detail?' · '+esc(j.detail):''}</div></div></div>`).join(''):'';
+}
 const byTs=(a,b)=>(b.ts||0)-(a.ts||0);
 const sold=id=>S.sales.filter(s=>s.productId===id).reduce((n,s)=>n+(+s.qty||0),0);
 const stockOf=p=>(+p.received||0)-sold(p.id);
@@ -233,7 +288,8 @@ const SEED=[
 ['Perruque Baby Air Premium','Perruque',0],['Perruque Cambodgienne Air','Perruque',0],['Perruque Vietnamienne Air Premium','Perruque',0],['Perruque métissée','Perruque',0]];
 $('#seedBtn').onclick=async()=>{
   $('#seedBtn').disabled=true;
-  for(const [name,type,price] of SEED){await put('products',{name,type,price,stocked:type!=='Service',received:0,low:2})}
+  for(const [name,type,price] of SEED){await put('products',{name,type,price,stocked:type!=='Service',received:0,low:2},undefined,true)}
+  jlog('créé','catalogue','Catalogue de départ','19 articles chargés');
   toast('Catalogue chargé : corrige les prix à 0 et ajoute les stocks.');
 };
 $('#pSave').onclick=async()=>{
@@ -278,7 +334,7 @@ function renderLots(){
   <div class="rows"><div><span>Capital engagé</span><b>${fmt(c.cap)}</b></div><div><span>Frais</span><b>${fmt(l.frais)}</b></div><div><span>Recettes encaissées</span><b>${fmt(l.recettes)}</b></div><div><span>Bénéfice net</span><b class="${c.prof<0?'low':'ok'}">${fmt(c.prof)}</b></div></div>
   ${c.rows.map(r=>`<div class="item"><span>${esc(r.n)} <span class="tag">${r.pct} %</span></span><div class="r"><b>${fmt(r.back+r.share)}</b><div class="mu">capital ${fmt(r.back)} + part ${fmt(r.share)}</div></div></div>`).join('')}
   ${c.prof<0?'<div class="mu low">Les recettes ne couvrent pas encore le capital et les frais.</div>':''}
-  <div class="two" style="margin-top:10px"><input type="number" inputmode="numeric" placeholder="Recettes totales" value="${+l.recettes||''}" data-lot="${esc(l.id)}"><button class="sm" data-rec="${esc(l.id)}">Mettre à jour</button></div></div>`}).join('')||'<div class="mu">Aucun lot pour l’instant.</div>';
+  <div class="two" style="margin-top:10px"><input type="number" inputmode="numeric" placeholder="Recettes totales" value="${+l.recettes||''}" data-lot="${esc(l.id)}"><button class="sm" data-rec="${esc(l.id)}">Mettre à jour</button></div><div class="two" style="margin-top:8px"><button class="ghost sm" data-dup="${esc(l.id)}">Dupliquer</button><button class="danger sm" data-del="lots/${esc(l.id)}">Supprimer</button></div></div>`}).join('')||'<div class="mu">Aucun lot pour l’instant.</div>';
 }
 
 /* Actions déléguées */
@@ -286,7 +342,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('button'); if(!b)return;
   if(b.dataset.del){
     if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Confirmer ?';setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.textContent='Supprimer'}},3000);return}
-    const [c,id]=b.dataset.del.split('/');await del(c,id);toast('Supprimé');
+    const [c,id]=b.dataset.del.split('/');await del(c,id);toast('Envoyé à la corbeille');
   }
   if(b.dataset.recv){
     const i=document.querySelector(`[data-in="${CSS.escape(b.dataset.recv)}"]`), q=+i.value, p=S.products.find(x=>x.id===b.dataset.recv);
@@ -337,7 +393,7 @@ function renderFiche(){
 }
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;const t=$('#fTx');t.select();let ok=false;try{await navigator.clipboard.writeText(t.value);ok=true}catch(x){try{ok=document.execCommand('copy')}catch(y){}}toast(ok?'Texte copié':'Appuie longuement sur le texte pour le copier')});
 $('#fMonth').value=dk(Date.now()).slice(0,7);$('#fMonth').addEventListener('change',renderFiche);
-function render(){renderFiche();renderHome();renderSales();renderStock();renderExp();renderLots()}
+function render(){renderMore();renderFiche();renderHome();renderSales();renderStock();renderExp();renderLots()}
 
 const firebaseConfig={
   apiKey: "AIzaSyDVQkhF8uvXwIpisxVE1Vc4I2DIhBpkSU8",
@@ -355,17 +411,41 @@ const mk=(c,id)=>{const r=doc(fs,c,id);return{
   update:d=>{updateDoc(r,d).catch(e=>toast('Modification refusée : '+(e.code||e.message)));return Promise.resolve()},
   delete:()=>{deleteDoc(r).catch(e=>toast('Suppression refusée : '+(e.code||e.message)));return Promise.resolve()}}};
 const adapter={
-  collection:c=>({doc:id=>mk(c,id||doc(collection(fs,c)).id),onSnapshot:(f,err)=>onSnapshot(collection(fs,c),snap=>f({docs:snap.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:snap.metadata}),err)}),
-  doc:p=>{const [c,id]=p.split('/');return mk(c,id)}
+  collection:c=>({doc:id=>mk(c,id||doc(collection(fs,c)).id),onSnapshot:(f,err)=>{
+    const ref=c==='journal'?query(collection(fs,c),orderBy('ts','desc'),limit(120)):collection(fs,c);
+    return onSnapshot(ref,snap=>f({docs:snap.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:snap.metadata}),err)}}),
+  doc:p=>{const [c,id]=p.split('/');return mk(c,id)},
+  watchDoc:(p,f,err)=>{const [c,id]=p.split('/');return onSnapshot(doc(fs,c,id),s=>f({exists:s.exists(),data:()=>s.data()}),err)}
 };
-let unsubs=[];
-onAuthStateChanged(auth,u=>{
-  unsubs.forEach(f=>f());unsubs=[];
-  if(!u){db=null;ready=false;for(const c of Object.keys(S))S[c]=[];render();$('#login').style.display='flex';return}
-  $('#login').style.display='none';$('#who').textContent=u.email;db=adapter;banner('');
-  for(const c of Object.keys(S)){
-    unsubs.push(db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.map(d=>({id:d.id,...d.data()}));ready=true;render()},e=>banner('Lecture refusée : '+(e.code||e.message)+'. Vérifie que ton e-mail est autorisé dans les règles.')));
+const OWNER='mabomiissrael52@gmail.com',FALLBACK='kenathhouse87@gmail.com';
+const COLLS={admin:['sales','products','expenses','lots','journal','team'],gerante:['sales','products','expenses'],vendeuse:['sales','products']};
+const TABS={admin:['home','sales','stock','exp','lots','fiche','more'],gerante:['home','sales','stock','exp','fiche','more'],vendeuse:['sales','stock']};
+const ROLE_FR={admin:'Admin',gerante:'Gérante',vendeuse:'Vendeuse'};
+let USER={email:null,role:null},unsubs=[],dataUnsubs=[];
+function resetData(){for(const c of Object.keys(ALL)){ALL[c]=[];S[c]=[]}}
+function setRole(r){
+  USER.role=r;dataUnsubs.forEach(f=>f());dataUnsubs=[];resetData();
+  document.body.classList.toggle('vend',r==='vendeuse');document.body.classList.toggle('adm',r==='admin');
+  $('#who').textContent=USER.email+(r?' · '+ROLE_FR[r]:'');
+  if(!r){banner('Ton compte n’a pas de rôle. Demande à l’administrateur de t’ajouter dans « Équipe ».');render();return}
+  banner('');
+  const ok=TABS[r];
+  document.querySelectorAll('nav button').forEach(b=>b.style.display=ok.includes(b.dataset.t)?'':'none');
+  const cur=document.querySelector('nav button.on');
+  if(!cur||cur.style.display==='none')document.querySelector('nav button[data-t="'+ok[0]+'"]').click();
+  if(!$('#sBy').value)$('#sBy').value=USER.email.split('@')[0];
+  for(const c of COLLS[r]){
+    dataUnsubs.push(db.collection(c).onSnapshot(snap=>{ALL[c]=snap.docs.map(d=>({id:d.id,...d.data()}));S[c]=ALL[c].filter(x=>!x.deleted);ready=true;render()},e=>banner('Lecture refusée ('+c+') : '+(e.code||e.message))));
   }
+  render();
+}
+onAuthStateChanged(auth,u=>{
+  unsubs.forEach(f=>f());unsubs=[];dataUnsubs.forEach(f=>f());dataUnsubs=[];
+  if(!u){db=null;ready=false;USER={email:null,role:null};resetData();document.body.classList.remove('vend','adm');render();$('#login').style.display='flex';return}
+  USER={email:(u.email||'').toLowerCase(),role:null};db=adapter;$('#login').style.display='none';
+  if(USER.email===OWNER){setRole('admin');return}
+  const fb=USER.email===FALLBACK?'gerante':null;
+  unsubs.push(adapter.watchDoc('team/'+USER.email,s=>setRole(s.exists?s.data().role:fb),()=>setRole(fb)));
 });
 $('#lgBtn').onclick=async()=>{
   $('#lgErr').textContent='';
@@ -374,6 +454,13 @@ $('#lgBtn').onclick=async()=>{
 };
 $('#lgPass').addEventListener('keydown',e=>{if(e.key==='Enter')$('#lgBtn').click()});
 $('#out').onclick=()=>signOut(auth);
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.restore){const [c,id]=b.dataset.restore.split('/');await restore(c,id);toast('Restauré')}
+  if(b.dataset.dup){const l=ALL.lots.find(x=>x.id===b.dataset.dup);if(l&&await put('lots',{ts:Date.now(),name:l.name+' (copie)',partners:l.partners,frais:0,recettes:0}))toast('Lot dupliqué')}
+  if(b.dataset.tdel){try{await db.doc('team/'+b.dataset.tdel).delete();jlog('retiré','équipe',b.dataset.tdel,'')}catch(x){toast('Refusé')}}
+  if(b.id==='tmAdd'){const m=$('#tmMail').value.trim().toLowerCase();if(!m.includes('@'))return toast('E-mail invalide.');if(await put('team',{role:$('#tmRole').value,email:m},m)){$('#tmMail').value='';toast('Équipe mise à jour')}}
+});
 render();
 </script>
 </body>
