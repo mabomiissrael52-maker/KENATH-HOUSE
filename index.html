@@ -5,6 +5,8 @@
 <title>Kenath-House · Gestion</title>
 <meta name="claude:search" content="Version complète avec fiche du mois, partage des données en direct entre les utilisateurs et envoi WhatsApp. Application de gestion pour l’institut de beauté Kenath-House à Pointe-Noire : ventes, stock de perruques et produits, dépenses, recettes du jour en FCFA et suivi des commandes en collaboration. Se consulte sur téléphone, à distance.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#fff;--s:#f5f2ec;--tx:#15120d;--mu:#6e675b;--ln:#e3ddd0;--gd:#8a5f12;--gd2:#b07d1c;--on:#fff;--bad:#a3261b;--ok:#1d6b3a;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -74,6 +76,20 @@ body.vend .hstats,body.part .hstats{display:none}
 .tile svg{width:28px;height:28px;stroke:var(--gd);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;margin-bottom:6px}
 .tile.lock{opacity:.5;border-style:dashed}.tile.lock svg.lk{position:absolute;top:12px;right:12px;width:20px;height:20px;margin:0;stroke:var(--mu)}
 .tile:not(.lock):active{border-color:var(--gd)}
+.fold{border-top:1px solid var(--ln);margin-top:18px}
+.fold>summary{font:700 21px/1.2 "Cormorant Garamond",Georgia,serif;padding:14px 0;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"+";color:var(--gd);font:400 26px/1 "DM Sans",sans-serif}
+.fold[open]>summary::after{content:"\2013"}
+.chip{display:inline-block;margin:6px 0 0;padding:3px 12px;border-radius:99px;border:1px solid var(--gd);color:var(--gd);font-size:12px;font-weight:700}
+.card.closed{border-left:4px solid var(--ok)}
+h2::after{content:"";display:block;width:36px;height:2px;background:var(--gd);margin-top:6px}
+.card{border:1px solid var(--ln);box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.tile{transition:transform .15s,border-color .15s,box-shadow .15s}
+.tile:not(.lock):hover{border-color:var(--gd);box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.tile:not(.lock):active{transform:scale(.98)}
+nav button.on{background:color-mix(in srgb,var(--gd) 10%,transparent)}
+button:active{filter:brightness(.92)}
 </style>
 </head>
 <body>
@@ -157,10 +173,10 @@ body.vend .hstats,body.part .hstats{display:none}
 <section id="t-more">
   <h2>Corbeille</h2><div class="mu">Les éléments supprimés restent ici, tu peux les restaurer.</div><div id="mTrash"></div>
   <div id="mAdmin">
-    <h2>Journal d’activité</h2><div id="mLog"></div>
-    <h2>Outils</h2><div class="card"><button class="full" id="bfill">Reconstruire les ventes des lots</button><div class="mu" style="margin-top:6px">À faire une fois : copie les ventes déjà rattachées à un lot vers l’espace des partenaires.</div></div>
-    <h2>Équipe</h2><div id="mTeam"></div>
-    <div class="card"><label>E-mail du compte</label><input id="tmMail" type="email" inputmode="email"><label>Rôle</label><select id="tmRole"><option value="vendeuse">Vendeuse</option><option value="gerante">Gérante</option><option value="admin">Admin</option><option value="partenaire">Partenaire</option></select><button class="full" id="tmAdd">Ajouter ou modifier</button><div class="mu" style="margin-top:6px">Crée d’abord le compte dans Firebase, Authentication, Utilisateurs.</div></div>
+    <details class="fold"><summary>Journal d’activité</summary><div id="mLog"></div></details>
+    <details class="fold"><summary>Outils</summary><div class="card"><button class="full" id="bfill">Reconstruire les ventes des lots</button><div class="mu" style="margin-top:6px">À faire une fois : copie les ventes déjà rattachées à un lot vers l’espace des partenaires.</div></div></details>
+    <details class="fold"><summary>Équipe</summary><div id="mTeam"></div>
+    <div class="card"><label>E-mail du compte</label><input id="tmMail" type="email" inputmode="email"><label>Rôle</label><select id="tmRole"><option value="vendeuse">Vendeuse</option><option value="gerante">Gérante</option><option value="admin">Admin</option><option value="partenaire">Partenaire</option></select><button class="full" id="tmAdd">Ajouter ou modifier</button><div class="mu" style="margin-top:6px">Crée d’abord le compte dans Firebase, Authentication, Utilisateurs.</div></div></details>
   </div>
 </section>
 </main>
@@ -180,13 +196,15 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=n=>new Intl.NumberFormat('fr-FR').format(Math.round(+n||0))+' FCFA';
 const dk=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const hh=t=>new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-const S={sales:[],products:[],expenses:[],lots:[],journal:[],team:[],lotSales:[],payouts:[]};
-const ALL={sales:[],products:[],expenses:[],lots:[],journal:[],team:[],lotSales:[],payouts:[]};
+const S={sales:[],products:[],expenses:[],lots:[],journal:[],team:[],lotSales:[],payouts:[],closures:[],locks:[]};
+const ALL={sales:[],products:[],expenses:[],lots:[],journal:[],team:[],lotSales:[],payouts:[],closures:[],locks:[]};
 let db=null, ready=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2800)}
+const monthOf=t=>dk(t).slice(0,7);
+const isLocked=mk=>ALL.locks.some(x=>x.id===mk&&x.closed);
 function banner(m){const b=$('#banner');b.textContent=m;b.style.display=m?'block':'none'}
-const NAMES={sales:'vente',products:'article',expenses:'dépense',lots:'lot',team:'équipe',payouts:'versement',lotSales:'vente de lot'};
+const NAMES={sales:'vente',products:'article',expenses:'dépense',lots:'lot',team:'équipe',payouts:'versement',lotSales:'vente de lot',closures:'clôture',locks:'verrou du mois'};
 const LBL={received:'reçu cumulé',recettes:'recettes',price:'prix',frais:'frais'};
 function desc(c,d){
   if(c==='sales')return[d.label,d.qty+' × '+fmt(d.price)+' = '+fmt(d.total)+' · '+d.pay+' · par '+(d.by||'—')];
@@ -194,6 +212,8 @@ function desc(c,d){
   if(c==='expenses')return[d.label,fmt(d.amount)+' · '+d.cat];
   if(c==='lots')return[d.name,(d.partners||[]).map(p=>p.n+' '+fmt(p.a)+' ('+p.p+' %)').join(' ; ')];
   if(c==='payouts')return[d.name,fmt(d.amount)+' · lot '+d.lotName];
+  if(c==='closures')return[d.label||d.month,'solde '+fmt(d.solde)];
+  if(c==='locks')return[d.month,'mois clôturé'];
   if(c==='team')return[d.email||'','rôle '+d.role];
   return['',''];
 }
@@ -219,12 +239,14 @@ async function upd(c,id,d,quiet){
   }catch(e){toast('Modification refusée : '+(e.message||e.code||'droits insuffisants'));return false}
 }
 async function del(c,id){
+  if(c==='sales'||c==='expenses'){const o0=(ALL[c]||[]).find(x=>x.id===id);if(o0&&isLocked(monthOf(o0.ts))){toast('Mois clôturé : l’admin doit le rouvrir.');return false}}
   if(c==='sales'){db.doc('lotSales/'+id).update({deleted:true}).catch(()=>{})}
   const old=(ALL[c]||[]).find(x=>x.id===id)||{};
   try{await db.doc(c+'/'+id).update({deleted:true,deletedBy:USER.email,deletedAt:Date.now()});jlog('supprimé (corbeille)',NAMES[c]||c,old.name||old.label||id,'')}
   catch(e){toast('Suppression refusée')}
 }
 async function restore(c,id){
+  if(c==='sales'||c==='expenses'){const o0=(ALL[c]||[]).find(x=>x.id===id);if(o0&&isLocked(monthOf(o0.ts))){toast('Mois clôturé : l’admin doit le rouvrir.');return false}}
   if(c==='sales'){db.doc('lotSales/'+id).update({deleted:false}).catch(()=>{})}
   const old=(ALL[c]||[]).find(x=>x.id===id)||{};
   try{await db.doc(c+'/'+id).update({deleted:false});jlog('restauré',NAMES[c]||c,old.name||old.label||id,'')}catch(e){toast('Restauration refusée')}
@@ -287,6 +309,7 @@ function artChange(){
 }
 $('#sType').onchange=()=>fillArt(true); $('#sArt').onchange=artChange;
 $('#sSave').onclick=async()=>{
+  if(isLocked(monthOf(Date.now())))return toast('Mois clôturé : ajout impossible. L’admin peut le rouvrir.');
   const v=$('#sArt').value, p=S.products.find(x=>x.id===v);
   const label=p?p.name:$('#sLab').value.trim(), price=+$('#sPrice').value, qty=+$('#sQty').value||1;
   if(!label)return toast('Indique l’article.'); if(!(price>0))return toast('Indique le prix.');
@@ -326,6 +349,7 @@ function renderStock(){
 
 /* Dépenses */
 $('#eSave').onclick=async()=>{
+  if(isLocked(monthOf(Date.now())))return toast('Mois clôturé : ajout impossible. L’admin peut le rouvrir.');
   const label=$('#eLab').value.trim(), amount=+$('#eAmt').value;
   if(!label||!(amount>0))return toast('Indique le libellé et le montant.');
   if(await put('expenses',{ts:Date.now(),label,amount,cat:$('#eCat').value})){$('#eLab').value='';$('#eAmt').value='';toast('Dépense enregistrée')}
@@ -376,7 +400,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('button'); if(!b)return;
   if(b.dataset.del){
     if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Confirmer ?';setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.textContent='Supprimer'}},3000);return}
-    const [c,id]=b.dataset.del.split('/');await del(c,id);toast('Envoyé à la corbeille');
+    const [c,id]=b.dataset.del.split('/');if(await del(c,id)!==false)toast('Envoyé à la corbeille');
   }
   if(b.dataset.recv){
     const i=document.querySelector(`[data-in="${CSS.escape(b.dataset.recv)}"]`), q=+i.value, p=S.products.find(x=>x.id===b.dataset.recv);
@@ -415,15 +439,26 @@ function ficheData(){
   const txt=['FICHE DU MOIS · Kenath-House · '+label,'','Ventes encaissées : '+fmt(tV)+' ('+sm.length+' vente(s))',...cat.map(([k,v])=>'  '+k+' : '+fmt(v)),'Par mode de paiement :',...pay.map(([k,v])=>'  '+k+' : '+fmt(v)),'','Dépenses : '+fmt(tE),...dep.map(([k,v])=>'  '+k+' : '+fmt(v)),'','Solde (ventes - dépenses) : '+fmt(tV-tE),'','Stock : '+stk.length+' article(s) suivis, valeur au prix de vente '+fmt(val),'En alerte : '+(low.map(p=>p.name+' ('+stockOf(p)+')').join(', ')||'aucun'),...(L.length?['','Lots en collaboration :',...L.map(({l,c})=>'  '+l.name+' : bénéfice net '+fmt(c.prof)+' — '+c.rows.map(r=>r.n+' '+fmt(r.back+r.share)).join(' ; '))]:[])].join('\n');
   return{sm,tV,tE,cat,pay,dep,val,low,L,label,txt};
 }
+function closeBlock(d){
+  const mk=$('#fMonth').value||monthOf(Date.now()),cl=ALL.closures.find(x=>x.id===mk),lk=isLocked(mk),adm=USER.role==='admin';
+  if(lk)return `<div class="card closed"><b>Mois clôturé</b><div class="mu">${cl?'Le '+hh(cl.closedAt||cl.ts)+' par '+esc((cl.user||'').split('@')[0])+'. ':''}Plus de vente ni de dépense possible sur ce mois.</div>${adm?`<button class="ghost sm" style="margin-top:10px" data-reopen="${esc(mk)}">Rouvrir le mois</button>`:''}</div>`;
+  if(cl&&!adm)return `<div class="card"><b>Mois rouvert</b><div class="mu">L’admin doit le clôturer de nouveau.</div></div>`;
+  return `<div class="card"><b>Clôture du mois</b><div class="mu">Fige le bilan de ${esc(d.label)} et bloque les ajouts et suppressions sur ce mois.</div><button class="full" data-close="${esc(mk)}">Clôturer ${esc(d.label)}</button></div>`;
+}
+function closedHistory(){
+  const a=ALL.closures.filter(x=>isLocked(x.id)).sort((x,y)=>y.id.localeCompare(x.id));
+  if(!a.length)return'';
+  return '<h2>Mois clôturés</h2>'+a.map(x=>`<div class="item"><div><b>${esc(x.label||x.id)}</b><div class="mu">${x.nb||0} vente(s) · ventes ${fmt(x.tV)} · dépenses ${fmt(x.tE)}</div></div><b class="${x.solde<0?'low':'ok'}">${fmt(x.solde)}</b></div>`).join('');
+}
 function renderFiche(){
   if(document.activeElement&&document.activeElement.id==='fTx')return;
   const d=ficheData();
   const blk=(t,a)=>`<h2>${t}</h2><div class="rows">${a.map(([k,v])=>`<div><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join('')||'<div class="mu">Rien ce mois-ci.</div>'}</div>`;
   $('#fBody').innerHTML=`<div class="hero"><div class="mu">${esc(d.label)} · ${d.sm.length} vente(s)</div><div class="rows"><div><span>Ventes encaissées</span><b>${fmt(d.tV)}</b></div><div><span>Dépenses</span><b>${fmt(d.tE)}</b></div><div><span>Solde</span><b class="${d.tV-d.tE<0?'low':'ok'}">${fmt(d.tV-d.tE)}</b></div></div></div>`
-  +blk('Ventes par catégorie',d.cat)+blk('Par mode de paiement',d.pay)+blk('Dépenses par type',d.dep)
+  +closeBlock(d)+blk('Ventes par catégorie',d.cat)+blk('Par mode de paiement',d.pay)+blk('Dépenses par type',d.dep)
   +`<h2>Stock</h2><div class="rows"><div><span>Valeur au prix de vente</span><b>${fmt(d.val)}</b></div></div><div class="mu">${d.low.length?'En alerte : '+esc(d.low.map(p=>p.name+' ('+stockOf(p)+')').join(', ')):'Aucun article en alerte.'} Ce n’est pas le coût d’achat.</div>`
   +(d.L.length?'<h2>Lots en collaboration</h2>'+d.L.map(({l,c})=>`<div class="item"><div><b>${esc(l.name)}</b><div class="mu">${c.rows.map(r=>esc(r.n)+' '+fmt(r.back+r.share)).join(' · ')}</div></div><b class="${c.prof<0?'low':'ok'}">${fmt(c.prof)}</b></div>`).join(''):'')
-  +`<h2>Texte à envoyer</h2><textarea id="fTx" rows="10" readonly>${esc(d.txt)}</textarea><div class="two" style="margin-top:10px"><button data-copy="1">Copier le texte</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(d.txt)}">Envoyer sur WhatsApp</a></div>`;
+  +`<h2>Texte à envoyer</h2><textarea id="fTx" rows="10" readonly>${esc(d.txt)}</textarea><div class="two" style="margin-top:10px"><button data-copy="1">Copier le texte</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(d.txt)}">Envoyer sur WhatsApp</a></div>`+closedHistory();
 }
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;const t=$('#fTx');t.select();let ok=false;try{await navigator.clipboard.writeText(t.value);ok=true}catch(x){try{ok=document.execCommand('copy')}catch(y){}}toast(ok?'Texte copié':'Appuie longuement sur le texte pour le copier')});
 $('#fMonth').value=dk(Date.now()).slice(0,7);$('#fMonth').addEventListener('change',renderFiche);
@@ -432,8 +467,8 @@ const LOCK='<svg class="lk" viewBox="0 0 24 24"><rect x="5" y="11" width="14" he
 function renderTiles(){
   const T=$('#hTiles');if(!T||!USER.role)return;
   const ok=TABS[USER.role]||[],P=USER.role==='partenaire';
-  const defs=[['sales','Ventes','Enregistrer une vente','admin, gérante ou vendeuse'],['stock','Stock','Articles et arrivages','admin, gérante ou vendeuse'],['exp','Dépenses','Charges du salon','admin ou gérante'],['lots',P?'Mon lot':'Lots','Partenariats et versements','admin ou partenaire'],['fiche','Fiche du mois','Bilan à partager','admin ou gérante'],['more','Plus','Corbeille, journal, équipe','admin ou gérante']];
-  T.innerHTML=`<div class="hello">Bonjour ${esc((USER.email||'').split('@')[0])}</div><div class="mu">${esc(ROLE_FR[USER.role]||'')}</div><div class="tiles">`+defs.map(([t,n,d,w])=>{const o=ok.includes(t);return`<button class="tile${o?'':' lock'}" data-tile="${t}" data-ok="${o?1:0}" data-who="${w}"><svg viewBox="0 0 24 24">${ICONS[t]}</svg><b>${n}</b><span>${o?d:'Accès réservé'}</span>${o?'':LOCK}</button>`}).join('')+'</div>';
+  const defs=[['sales','Ventes','Enregistrer une vente','admin, gérante ou vendeuse'],['stock','Stock','Articles et arrivages','admin, gérante ou vendeuse'],['exp','Dépenses','Charges du salon','admin ou gérante'],['lots',P?'Mon lot':'Lots','Partenariats et versements','admin ou partenaire'],['fiche','Fiche du mois','Bilan et clôture du mois','admin ou gérante'],['more','Plus','Corbeille, journal, équipe','admin ou gérante']];
+  T.innerHTML=`<div class="hello">Bonjour ${esc((USER.email||'').split('@')[0])}</div><div class="mu">${esc(ROLE_FR[USER.role]||'')}</div>${isLocked(monthOf(Date.now()))?'<div class="chip">Mois en cours clôturé</div>':''}<div class="tiles">`+defs.map(([t,n,d,w])=>{const o=ok.includes(t);return`<button class="tile${o?'':' lock'}" data-tile="${t}" data-ok="${o?1:0}" data-who="${w}"><svg viewBox="0 0 24 24">${ICONS[t]}</svg><b>${n}</b><span>${o?d:'Accès réservé'}</span>${o?'':LOCK}</button>`}).join('')+'</div>';
 }
 function render(){renderTiles();renderMore();renderFiche();renderHome();renderSales();renderStock();renderExp();renderLots()}
 
@@ -461,7 +496,7 @@ const adapter={
 };
 const newId=c=>doc(collection(fs,c)).id;
 const OWNER='mabomiissrael52@gmail.com',FALLBACK='kenathhouse87@gmail.com';
-const COLLS={admin:['sales','products','expenses','lots','journal','team','lotSales','payouts'],gerante:['sales','products','expenses'],vendeuse:['sales','products'],partenaire:['lots','lotSales','payouts']};
+const COLLS={admin:['sales','products','expenses','lots','journal','team','lotSales','payouts','closures','locks'],gerante:['sales','products','expenses','closures','locks'],vendeuse:['sales','products','locks'],partenaire:['lots','lotSales','payouts']};
 const TABS={admin:['home','sales','stock','exp','lots','fiche','more'],gerante:['home','sales','stock','exp','fiche','more'],vendeuse:['home','sales','stock'],partenaire:['home','lots']};
 const ROLE_FR={admin:'Admin',gerante:'Gérante',vendeuse:'Vendeuse',partenaire:'Partenaire'};
 let USER={email:null,role:null},unsubs=[],dataUnsubs=[];
@@ -516,6 +551,21 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.close){
+    const mk=b.dataset.close,d=ficheData();
+    if(!confirm('Clôturer '+d.label+' ? Plus aucune vente ni dépense ne pourra être ajoutée ou supprimée sur ce mois.'))return;
+    const obj=a=>Object.fromEntries(a),now=Date.now();
+    const snap={month:mk,label:d.label,tV:Math.round(d.tV),tE:Math.round(d.tE),solde:Math.round(d.tV-d.tE),nb:d.sm.length,cat:obj(d.cat),pay:obj(d.pay),dep:obj(d.dep),stockVal:Math.round(d.val),closedAt:now,ts:now,reopened:false};
+    const ex=ALL.closures.find(x=>x.id===mk);let ok;
+    if(ex){if(USER.role!=='admin')return toast('Seul l’admin peut clôturer de nouveau.');ok=await upd('closures',mk,snap,true)&&await upd('locks',mk,{closed:true},true)}
+    else ok=await put('closures',snap,mk,true)&&await put('locks',{month:mk,closed:true,ts:now},mk,true);
+    if(ok){jlog('clôturé','mois',d.label,'solde '+fmt(snap.solde));toast('Mois clôturé')}
+  }
+  if(b.dataset.reopen){
+    if(!confirm('Rouvrir ce mois ? Les ventes et dépenses redeviendront modifiables.'))return;
+    const mk=b.dataset.reopen;
+    if(await upd('closures',mk,{reopened:true,reopenedBy:USER.email,reopenedAt:Date.now()},true)&&await upd('locks',mk,{closed:false},true)){jlog('rouvert','mois',mk,'');toast('Mois rouvert')}
+  }
   if(b.dataset.restore){const [c,id]=b.dataset.restore.split('/');await restore(c,id);toast('Restauré')}
   if(b.dataset.dup){const l=ALL.lots.find(x=>x.id===b.dataset.dup);if(l&&await put('lots',{ts:Date.now(),name:l.name+' (copie)',partners:l.partners,emails:l.emails||[],frais:0,recettes:0}))toast('Lot dupliqué')}
   if(b.dataset.tdel){try{await db.doc('team/'+b.dataset.tdel).delete();jlog('retiré','équipe',b.dataset.tdel,'')}catch(x){toast('Refusé')}}
