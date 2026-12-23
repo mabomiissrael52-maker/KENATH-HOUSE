@@ -241,7 +241,7 @@ nav button{font-size:11.5px;letter-spacing:.4px}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,createUserWithEmailAndPassword} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,query,orderBy,limit,where} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,query,orderBy,limit,where,runTransaction} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -277,7 +277,7 @@ function desc(c,d){
 }
 function jlog(action,coll,label,detail){
   if(!db||!USER.email)return;
-  try{db.collection('journal').doc().set({ts:Date.now(),user:USER.email,role:USER.role||'',action,coll,label:label||'',detail:detail||''})}catch(e){}
+  try{db.collection('journal').doc().set({ts:Date.now(),user:USER.email,role:USER.role||'',action,coll,label:label||'',detail:detail||''}).catch(()=>{})}catch(e){}
 }
 async function put(c,data,id,quiet){
   if(!db){toast('Données indisponibles : rien n’a été enregistré.');return false}
@@ -298,20 +298,21 @@ async function upd(c,id,d,quiet){
 }
 async function del(c,id){
   if(c==='sales'||c==='expenses'){const o0=(ALL[c]||[]).find(x=>x.id===id);if(o0&&isLocked(perOf(o0))){toast('Ce mois est clôturé : l’admin doit le rouvrir.');return false}}
-  if(c==='sales'){db.doc('lotSales/'+id).update({deleted:true}).catch(()=>{})}
   const old=(ALL[c]||[]).find(x=>x.id===id)||{};
-  try{await db.doc(c+'/'+id).update({deleted:true,deletedBy:USER.email,deletedAt:Date.now()});jlog('supprimé (corbeille)',NAMES[c]||c,old.name||old.label||id,'')}
-  catch(e){toast('Suppression refusée')}
+  try{
+    await db.doc(c+'/'+id).update({deleted:true,deletedBy:USER.email,deletedAt:Date.now()});
+    if(c==='sales')await db.doc('lotSales/'+id).update({deleted:true}).catch(()=>{});
+    jlog('supprimé (corbeille)',NAMES[c]||c,old.name||old.label||id,'');return true;
+  }catch(e){toast('Suppression refusée : '+(e.code||e.message));return false}
 }
 async function purge(c,id){
   const old=(ALL[c]||[]).find(x=>x.id===id)||{};
-  try{await db.doc(c+'/'+id).delete();if(c==='sales')db.doc('lotSales/'+id).delete().catch(()=>{});jlog('supprimé définitivement',NAMES[c]||c,old.name||old.label||id,'')}catch(e){toast('Suppression refusée')}
+  try{await db.doc(c+'/'+id).delete();if(c==='sales')await db.doc('lotSales/'+id).delete().catch(()=>{});jlog('supprimé définitivement',NAMES[c]||c,old.name||old.label||id,'');return true}catch(e){toast('Suppression refusée : '+(e.code||e.message));return false}
 }
 async function restore(c,id){
   if(c==='sales'||c==='expenses'){const o0=(ALL[c]||[]).find(x=>x.id===id);if(o0&&isLocked(perOf(o0))){toast('Ce mois est clôturé : l’admin doit le rouvrir.');return false}}
-  if(c==='sales'){db.doc('lotSales/'+id).update({deleted:false}).catch(()=>{})}
   const old=(ALL[c]||[]).find(x=>x.id===id)||{};
-  try{await db.doc(c+'/'+id).update({deleted:false});jlog('restauré',NAMES[c]||c,old.name||old.label||id,'')}catch(e){toast('Restauration refusée')}
+  try{await db.doc(c+'/'+id).update({deleted:false});if(c==='sales')await db.doc('lotSales/'+id).update({deleted:false}).catch(()=>{});jlog('restauré',NAMES[c]||c,old.name||old.label||id,'');return true}catch(e){toast('Restauration refusée : '+(e.code||e.message));return false}
 }
 function renderMore(){
   if(!$('#mTrash')||!USER)return;
@@ -399,7 +400,7 @@ function renderOrders(){
   const rank={pending:0,paid:1,shipped:2,delivered:3,cancelled:4};
   const a=(ALL.orders||[]).slice().sort((x,y)=>((rank[x.status]||0)-(rank[y.status]||0))||(y.ts-x.ts));
   el.innerHTML=a.length?a.map(o=>{
-    const first=String(o.name||'').split(' ')[0],lines=(o.lines||[]).map(l=>`<div class="mu">${esc(l.name)} · taille ${esc(l.size)} × ${l.qty} — ${fmt(l.price*l.qty)}</div>`).join('');
+    const first=String(o.name||'').split(' ')[0],lines=(o.lines||[]).map(l=>`<div class="mu">${esc(l.name)} · taille ${esc(l.size)} × ${esc(l.qty)} — ${fmt(l.price*l.qty)}</div>`).join('');
     let act='';
     if(o.status==='pending')act=`<button class="full" data-oa="pay" data-v="${esc(o.id)}">Confirmer le paiement</button><div class="two" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="${ordWa(o,'Bonjour '+first+', nous avons bien reçu votre commande '+o.ref+' ('+fmt(o.total)+'). Dès réception de votre paiement, nous vous envoyons votre facture.')}">Écrire à la cliente</a><button class="danger sm" data-oa="cancel" data-v="${esc(o.id)}">Annuler</button></div>`;
     else if(o.status==='paid')act=`<a class="btn" target="_blank" rel="noopener" href="${ordWa(o,'Bonjour '+first+', votre paiement pour la commande '+o.ref+' est bien reçu ✅ Merci ! Votre facture et le suivi de votre colis : '+(o.track||''))}">Envoyer la facture par WhatsApp</a><div class="two" style="margin-top:8px"><button class="full" data-oa="ship" data-v="${esc(o.id)}">Marquer expédiée</button><button class="danger sm" data-oa="cancel" data-v="${esc(o.id)}">Annuler</button></div>`;
@@ -415,23 +416,66 @@ function ordModal(id){
   $('#ordModal').classList.add('on');
 }
 async function payOrder(id){
-  const o=(ALL.orders||[]).find(x=>x.id===id);if(!o||o.status!=='pending')return;
-  const sels=[...document.querySelectorAll('#ordBody select[data-ol]')].map(s=>s.value),now=Date.now(),sids=[],notes=[];
-  for(let i=0;i<o.lines.length;i++){
-    const l=o.lines[i],p=S.products.find(x=>x.id===sels[i])||null,before=p&&p.stocked?stockOf(p):null,sid=newId('sales'),label=l.name+' · taille '+l.size;
-    const ok=await put('sales',{ts:now,period:workMonth(),type:p?p.type:(l.cat==='Mèches'?'Mèche':'Perruque'),channel:'boutique',orderId:o.id,orderRef:o.ref,model:l.name,size:String(l.size),productId:p?p.id:null,lotId:(p&&p.lotId)||null,partnerEmails:(p&&p.partnerEmails)||[],label,price:l.price,qty:l.qty,total:l.price*l.qty,pay:'Mobile Money',by:'Boutique en ligne',client:o.name},sid,true);
-    if(ok&&p&&p.lotId)await put('lotSales',{ts:now,lotId:p.lotId,partnerEmails:p.partnerEmails||[],label,qty:l.qty,total:l.price*l.qty},sid,true);
-    if(ok){sids.push(sid);notes.push(p?(p.name+(before!=null?' (−'+l.qty+', reste '+(before-l.qty)+')':'')):label+' (sans stock)');if(before!=null&&before<l.qty)toast('Attention : stock insuffisant pour '+p.name)}
-  }
-  if(!sids.length)return toast('Aucune vente enregistrée.');
-  await upd('orders',id,{status:'paid',paidAt:now,paidBy:USER.email,saleIds:sids,stockNotes:notes},true);
-  jlog('commande confirmée','orders',o.ref,fmt(o.total));toast('Paiement confirmé · ventes et stock mis à jour');
+  const initial=(ALL.orders||[]).find(x=>x.id===id);
+  if(!initial||initial.status!=='pending')return toast('Cette commande n’est plus en attente de paiement.');
+  const sels=[...document.querySelectorAll('#ordBody select[data-ol]')].map(s=>s.value);
+  if(sels.length!==(initial.lines||[]).length)return toast('Impossible de lire les articles de cette commande.');
+  const now=Date.now();
+  const orderRef=doc(fs,'orders',id);
+  try{
+    const result=await runTransaction(fs,async tx=>{
+      const saleIds=[],notes=[];
+      const snap=await tx.get(orderRef);
+      if(!snap.exists())throw new Error('Commande introuvable.');
+      const o=snap.data();
+      if(o.status!=='pending')throw new Error('Cette commande a déjà été traitée par un autre membre de l’équipe.');
+      if(!Array.isArray(o.lines)||o.lines.length!==sels.length||!o.lines.length)throw new Error('Les lignes de commande sont invalides.');
+      const rows=o.lines.map((l,i)=>{
+        const qty=Number(l.qty),price=Number(l.price);
+        if(!Number.isFinite(qty)||qty<=0||qty>100||!Number.isFinite(price)||price<0)throw new Error('Quantité ou prix invalide dans la commande.');
+        const p=sels[i]?S.products.find(x=>x.id===sels[i]):null;
+        if(sels[i]&&!p)throw new Error('Un article sélectionné n’existe plus dans le catalogue.');
+        return {l,qty,price,p};
+      });
+      // All reads are performed before any transaction write.
+      const stockReads=new Map();
+      for(const {p} of rows){
+        if(p&&p.stocked&&!stockReads.has(p.id)){
+          const q=query(collection(fs,'sales'),where('productId','==',p.id));
+          const soldSnap=await tx.get(q);
+          const soldQty=soldSnap.docs.filter(d=>!d.data().deleted).reduce((n,d)=>n+(Number(d.data().qty)||0),0);
+          stockReads.set(p.id,{remaining:(Number(p.received)||0)-soldQty});
+        }
+      }
+      const demand={};
+      for(const {qty,p} of rows)if(p&&p.stocked)demand[p.id]=(demand[p.id]||0)+qty;
+      for(const [pid,qty] of Object.entries(demand)){
+        const rem=stockReads.get(pid)?.remaining??0;
+        if(qty>rem)throw new Error('Stock insuffisant pour '+(S.products.find(p=>p.id===pid)?.name||'un article')+' : '+rem+' restant(s).');
+      }
+      rows.forEach(({l,qty,price,p},i)=>{
+        const sid=newId('sales'),label=String(l.name||'Article')+' · taille '+String(l.size??'—');
+        const total=price*qty;
+        const sale={ts:now,period:workMonth(),type:p?p.type:(l.cat==='Mèches'?'Mèche':'Perruque'),channel:'boutique',orderId:id,orderRef:o.ref||'',model:String(l.name||''),size:String(l.size??''),productId:p?p.id:null,lotId:(p&&p.lotId)||null,partnerEmails:(p&&p.partnerEmails)||[],label,price,qty,total,pay:'Mobile Money',by:'Boutique en ligne',client:String(o.name||'') ,user:USER.email};
+        tx.set(doc(fs,'sales',sid),sale);
+        if(p&&p.lotId)tx.set(doc(fs,'lotSales',sid),{ts:now,lotId:p.lotId,partnerEmails:p.partnerEmails||[],label,qty,total,user:USER.email});
+        saleIds.push(sid);
+        const rem=p&&p.stocked?stockReads.get(p.id).remaining-demand[p.id]+qty:null;
+        notes.push(p?(p.name+(rem!=null?' (−'+qty+', reste '+(rem-qty)+')':'')):label+' (sans stock)');
+      });
+      tx.update(orderRef,{status:'paid',paidAt:now,paidBy:USER.email,saleIds,stockNotes:notes});
+      return {saleIds,notes};
+    });
+    $('#ordModal').classList.remove('on');
+    jlog('commande confirmée','orders',initial.ref||id,'Ventes créées atomiquement : '+result.saleIds.length);
+    toast('Paiement confirmé · ventes enregistrées · stock vérifié');
+  }catch(e){toast('Paiement non confirmé : '+(e.message||e.code||'erreur Firebase'));}
 }
 async function ordCancel(id){
   const o=(ALL.orders||[]).find(x=>x.id===id);if(!o)return;
   if(!confirm(o.status==='pending'?'Annuler cette commande ?':'Annuler cette commande payée ? Les ventes seront retirées et le stock restitué.'))return;
   for(const sid of (o.saleIds||[])){if(await del('sales',sid)===false)return}
-  await upd('orders',id,{status:'cancelled',cancelledAt:Date.now(),cancelledBy:USER.email},true);jlog('commande annulée','orders',o.ref,'');toast('Commande annulée');
+  const ok=await upd('orders',id,{status:'cancelled',cancelledAt:Date.now(),cancelledBy:USER.email},true);if(!ok)return;jlog('commande annulée','orders',o.ref,'');toast('Commande annulée');
 }
 /* Vente live */
 let lvSig='';
@@ -660,9 +704,10 @@ const app=initializeApp(firebaseConfig);
 let fs;try{fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){fs=getFirestore(app)}
 const auth=getAuth(app);
 const mk=(c,id)=>{const r=doc(fs,c,id);return{
-  set:d=>{setDoc(r,d).catch(e=>toast('Enregistrement refusé : '+(e.code||e.message)));return Promise.resolve()},
-  update:d=>{updateDoc(r,d).catch(e=>toast('Modification refusée : '+(e.code||e.message)));return Promise.resolve()},
-  delete:()=>{deleteDoc(r).catch(e=>toast('Suppression refusée : '+(e.code||e.message)));return Promise.resolve()}}};
+  set:d=>setDoc(r,d),
+  update:d=>updateDoc(r,d),
+  delete:()=>deleteDoc(r)
+}};
 const adapter={
   collection:c=>({doc:id=>mk(c,id||doc(collection(fs,c)).id),onSnapshot:(f,err)=>{
     const ref=c==='journal'?query(collection(fs,c),orderBy('ts','desc'),limit(120)):(USER.role==='partenaire'&&c==='lots')?query(collection(fs,c),where('emails','array-contains',USER.email)):(USER.role==='partenaire'&&c==='lotSales')?query(collection(fs,c),where('partnerEmails','array-contains',USER.email)):(USER.role==='partenaire'&&c==='payouts')?query(collection(fs,c),where('email','==',USER.email)):collection(fs,c);
